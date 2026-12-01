@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Krallıklar Savaşı</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#10141c;color:#e8edf5;font:14px sans-serif;height:100vh;display:flex;overflow:hidden;user-select:none;touch-action:none}
+#l{flex:1;position:relative}canvas{width:100%;height:100%;display:block}
+#r{width:290px;background:#1a2130;padding:8px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+button,select{background:#2c3a55;color:#fff;border:1px solid #4a5d85;border-radius:6px;padding:8px;font-size:14px}
+button.on{background:#c9a227;color:#000}.row{display:flex;gap:4px}.row>*{flex:1}
+h3{font-size:15px}small{color:#9fb0cc}
+</style></head><body>
+<div id="l"><canvas id="c"></canvas></div><div id="r"></div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+const RS=['altin','demir','odun','tas','elmas','orkelyum'],D=[1,.9,.8,.7,.6,.5,.4,.3,.2,0];
+const BASE={altin:300,demir:300,odun:350,tas:400,elmas:100};
+const K=[
+{n:'Frostburn',c:'#5ec8ff',x:195,y:315,s:14,pop:3700,t:{demir:[600,550,450,400,200,130,110,100,50,0],altin:[300,250,200,150,120,100,80,50,30,0],orkelyum:[80,70,60,50,40,30,25,20,10,0],odun:[400,350,300,260,240,200,150,100,50,0],elmas:[90,80,70,60,50,45,40,20,10,0],tas:[200,150,130,120,110,100,80,70,50,0]}},
+{n:'Saltburn',c:'#e0a040',x:660,y:1095,s:7,pop:4100,t:{tas:[1000,900,600,500,400,300,200,100,50,0],demir:[800,700,600,500,400,300,200,100,50,0],altin:[500,450,400,350,300,250,200,150,100,0],odun:[2000,1800,1500,1300,1200,1000,600,500,200,0],elmas:[200,180,160,150,140,100,80,50,30,0]}},
+{n:'Netherbane',c:'#d0463c',x:1115,y:790,s:7,pop:4110},
+{n:'Coven',c:'#b070e8',x:790,y:270,s:9,pop:5050},
+{n:'Ramil',c:'#e8d070',x:420,y:480,s:6,pop:1850},
+{n:'Illager',c:'#6fbf5f',x:1050,y:1050,s:5,pop:2150},
+{n:'Undead',c:'#999',x:960,y:540,s:12,pop:0,u:1}];
+const GN=['Okçu','Mızrak','Kılıç'],HP=[40,60,70],DM=[8,8,10],GK=['a','s','k'];
+const C={a:{demir:60,altin:70,odun:30},s:{demir:70,altin:20,odun:10},k:{demir:100,altin:40,odun:10}};
+let me=Math.floor(Math.random()*6),turn=1,sel=me,qty=1,lv=0,mode='map',msg='',B=null,M={},V={},last=0;
+const f=K.map(()=>50),P=()=>K[me],tot=a=>a.a+a.s+a.k,idx=()=>Math.min(9,Math.floor((turn-1)/10));
+K.forEach(k=>{k.r={altin:8000,demir:20000,odun:8000,tas:5000,elmas:500,orkelyum:100};k.a={a:0,s:0,k:0}});
+const prod=(k,r)=>k.u?0:(k.t&&k.t[r]?k.t[r][idx()]:(BASE[r]||0)*D[idx()]);
+const img=new Image();img.src='map.webp';
+function fit(){const l=$('l');cv.width=l.clientWidth;cv.height=l.clientHeight}
+onresize=fit;fit();
+function say(m){msg=m;ui()}
+function endTurn(){K.forEach((k,i)=>{RS.forEach(r=>k.r[r]+=prod(k,r));if(turn%5==0&&!k.u)k.pop+=50*k.s;
+ if(i!=me&&!k.u&&k.pop-50*k.s>15){k.pop-=15;k.a[GK[Math.floor(Math.random()*3)]]+=15}
+ if(i!=me)f[i]=Math.max(0,f[i]-1)});turn++;msg=f.some((v,i)=>i!=me&&v<10)?'Dostluğu 10 altına düşen krallık var: savaş açılabilir.':'';ui()}
+function recruit(t){const p=P(),c=C[t],n=qty;if(p.pop-50*p.s<n)return say('Sivil yetmiyor (her yerleşimde en az 50 sivil kalır).');
+ for(const r in c)if(p.r[r]<c[r]*n)return say('Yetersiz '+r);
+ for(const r in c)p.r[r]-=c[r]*n;p.pop-=n;p.a[t]+=n;say(n+' '+GN[GK.indexOf(t)]+' üretildi.')}
+function gift(x){const p=P(),c=x?500:200;if(p.r.altin<c)return say('Yetersiz altın');p.r.altin-=c;f[sel]=Math.min(100,f[sel]+(x?5:8));say('Dostluk arttı.')}
+function up(){if(lv>=5)return;const n=lv+1,p=P(),c={elmas:100*n,demir:3000*n,orkelyum:50*n,altin:1000*n};
+ for(const r in c)if(p.r[r]<c[r])return say('Ajanlık için yetersiz '+r);for(const r in c)p.r[r]-=c[r];lv=n;say('Ajanlık seviye '+lv)}
+function war(){const k=K[sel],r=$('rs')?$('rs').value:'';if(sel==me)return;if(!k.u&&f[sel]>=10&&!r)return say('Savaş sebebi seç.');
+ if(tot(P().a)==0)return say('Önce asker üret.');
+ B={e:sel,fm:[{x:8,y:18,w:20},{x:14,y:18,w:20},{x:20,y:18,w:20}],gsel:2,t:0,U:[],cmd:[['hold','hold','hold'],['hold','hold','hold']],shots:[]};
+ mode='form';spawn();ui()}
+function spawn(){const U=[],a=P().a,ar=[a.a,a.s,a.k],en=K[B.e].a,er=[en.a,en.s,en.k],ef=[52,46,40];
+ for(let tm=0;tm<2;tm++)for(let gi=0;gi<3;gi++){const n=(tm?er:ar)[gi],q=tm?{x:ef[gi],y:18,w:20}:B.fm[gi],rows=Math.ceil(n/q.w);
+  for(let i=0;i<n;i++){const row=Math.floor(i/q.w),d=(rows/2-row)*1.1;
+   U.push({x:q.x+(tm?-d:d),y:q.y+((i%q.w)-q.w/2)*1.1,team:tm,g:gi,hp:HP[gi],cd:Math.random()})}}B.U=U}
+function setW(w){B.fm[B.gsel].w=w;spawn();ui()}
+function go(){mode='fight';last=performance.now();ui()}
+function cmd(c){B.cmd[0][B.gsel]=c}
+function step(dt){const U=B.U;B.t+=dt;if(B.t>2)B.cmd[1]=['adv','adv','adv'];
+ for(const u of U){if(u.hp<=0)continue;let e=null,bd=1e9;
+  for(const v of U)if(v.team!=u.team&&v.hp>0){const d=(v.x-u.x)**2+(v.y-u.y)**2;if(d<bd){bd=d;e=v}}
+  if(!e)continue;const d=Math.sqrt(bd),c=B.cmd[u.team][u.g];u.cd-=dt;
+  if(d<=(u.g?1.3:14)){if(u.g==0&&c=='hold')continue;
+   if(u.cd<=0){e.hp-=DM[u.g];u.cd=u.g?1:1.5;if(!u.g&&B.shots.length<60)B.shots.push({a:u,b:e,t:.2})}}
+  else if(c=='adv'){const k=4*dt/d;u.x+=(e.x-u.x)*k;u.y+=(e.y-u.y)*k}}
+ B.shots.forEach(s=>s.t-=dt);B.shots=B.shots.filter(s=>s.t>0);
+ const al=[0,0];U.forEach(u=>{if(u.hp>0)al[u.team]++});if(!al[0]||!al[1])finish(al)}
+function finish(al){mode='map';const E=K[B.e],p=P(),sv=[[0,0,0],[0,0,0]];
+ B.U.forEach(u=>{if(u.hp>0)sv[u.team][u.g]++});
+ const before=tot(p.a)+tot(E.a),after=sv[0].concat(sv[1]).reduce((a,b)=>a+b,0);
+ p.a={a:sv[0][0],s:sv[0][1],k:sv[0][2]};E.a={a:sv[1][0],s:sv[1][1],k:sv[1][2]};
+ K[6].a[GK[Math.floor(Math.random()*3)]]+=before-after;
+ f[B.e]=Math.max(0,f[B.e]-20);if(al[0]){p.r.altin+=500;msg='Zafer! 500 altın ganimet.'}else msg='Yenilgi.';ui()}
+cv.onpointerdown=e=>{const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+ if(mode=='map'){let b=-1,bd=900;K.forEach((k,i)=>{const d=(M.ox+k.x*M.s-x)**2+(M.oy+k.y*M.s-y)**2;if(d<bd){bd=d;b=i}});if(b>=0){sel=b;ui()}}
+ else if(mode=='form'){const q=B.fm[B.gsel];q.x=Math.max(3,Math.min(27,Math.round((x-V.ox)/V.s/2)*2));q.y=Math.max(4,Math.min(32,Math.round((y-V.oy)/V.s/2)*2));spawn()}};
+function drawMap(){const W=cv.width,H=cv.height,s=Math.min(W,H)/1400,ox=(W-1400*s)/2,oy=(H-1400*s)/2;M={s,ox,oy};
+ g.fillStyle='#10141c';g.fillRect(0,0,W,H);if(img.complete)g.drawImage(img,ox,oy,1400*s,1400*s);
+ g.font='bold 14px sans-serif';K.forEach((k,i)=>{const x=ox+k.x*s,y=oy+k.y*s;g.beginPath();g.arc(x,y,i==sel?15:10,0,7);g.fillStyle=k.c;g.fill();
+  g.lineWidth=i==me?4:2;g.strokeStyle=i==me?'#fff':'#000';g.stroke();g.lineWidth=3;g.strokeStyle='#000';g.strokeText(k.n,x+14,y+5);g.fillStyle='#fff';g.fillText(k.n,x+14,y+5)})}
+function drawB(){const W=cv.width,H=cv.height,s=Math.min(W/60,H/36),ox=(W-60*s)/2,oy=(H-36*s)/2;V={s,ox,oy};
+ g.fillStyle='#8a7a52';g.fillRect(0,0,W,H);g.fillStyle='#dcc994';g.fillRect(ox,oy,60*s,36*s);
+ if(mode=='form'){g.fillStyle='rgba(60,120,255,.12)';g.fillRect(ox+2*s,oy,26*s,36*s);g.strokeStyle='rgba(0,0,0,.15)';g.beginPath();
+  for(let i=0;i<=60;i+=2){g.moveTo(ox+i*s,oy);g.lineTo(ox+i*s,oy+36*s)}for(let j=0;j<=36;j+=2){g.moveTo(ox,oy+j*s);g.lineTo(ox+60*s,oy+j*s)}g.stroke()}
+ const z=Math.max(2,s*.75),al=[0,0],cn={};
+ for(const u of B.U){if(u.hp<=0)continue;al[u.team]++;const k=u.team+'' +u.g;(cn[k]=cn[k]||[0,0,0]);cn[k][0]+=u.x;cn[k][1]+=u.y;cn[k][2]++;
+  g.fillStyle=u.team==0&&u.g==B.gsel?'#ffe030':u.team?'#e04040':'#3a8cff';const x=ox+u.x*s,y=oy+u.y*s;
+  if(u.g)g.fillRect(x-z/2,y-z/2,z,z);else{g.beginPath();g.arc(x,y,z/2,0,7);g.fill()}}
+ for(const k in cn){const c=cn[k],x=ox+c[0]/c[2]*s,y=oy+c[1]/c[2]*s-18;g.fillStyle=k[0]=='1'?'#c02020':'#1f5fd0';g.fillRect(x-7,y-12,14,12);g.fillStyle='#fff';g.font='10px sans-serif';g.fillText(GN[k[1]][0],x-3,y-2)}
+ g.strokeStyle='#ff4040';g.lineWidth=1;for(const h of B.shots){g.beginPath();g.moveTo(ox+h.a.x*s,oy+h.a.y*s);g.lineTo(ox+h.b.x*s,oy+h.b.y*s);g.stroke()}
+ g.fillStyle='#000';g.font='bold 16px sans-serif';g.fillText(P().n+': '+al[0]+'   VS   '+K[B.e].n+': '+al[1],ox+8,oy+20)}
+function tick(now){requestAnimationFrame(tick);if(mode=='fight'){step(Math.min(.05,(now-last)/1000)*2);last=now}mode=='map'?drawMap():drawB()}
+function ui(){const p=P(),h=[];const row=a=>'<div class=row>'+a+'</div>';
+ const rs=k=>RS.map(r=>r+' '+Math.floor(k.r[r])).join(' · ');
+ if(mode=='map'){
+  h.push(`<h3 style="color:${p.c}">${p.n} · Tur ${turn}</h3><small>${rs(p)}</small><small>Sivil ${p.pop} · Asker ${tot(p.a)} (Okçu ${p.a.a} / Mızrak ${p.a.s} / Kılıç ${p.a.k})</small>`);
+  h.push(`<small>Bu turdaki üretim: ${RS.map(r=>r+' +'+prod(p,r)).join(', ')}</small><button onclick="endTurn()">▶ Turu bitir</button>`);
+  h.push(`<h3>Asker üret</h3>`+row([1,5,20,50].map(n=>`<button class="${qty==n?'on':''}" onclick="qty=${n};ui()">x${n}</button>`).join('')));
+  h.push(row(GK.map((t,i)=>`<button onclick="recruit('${t}')">${GN[i]}</button>`).join('')));
+  h.push(`<small>Maliyet (1 asker): Okçu 60 demir 70 altın 30 odun · Mızrak 70 demir 20 altın 10 odun · Kılıç 100 demir 40 altın 10 odun</small>`);
+  h.push(`<button onclick="up()">Ajanlık ${lv}/5 → yükselt</button>`);
+  if(sel!=me){const k=K[sel];h.push(`<h3 style="color:${k.c}">${k.n}</h3><small>Dostluk: ${f[sel]}</small>`);
+   if(lv>=1)h.push(`<small>Nüfus: ${k.pop}</small>`);if(lv>=2)h.push(`<small>${rs(k)}</small>`);if(lv>=4)h.push(`<small>Asker: ${tot(k.a)}</small>`);
+   h.push(row(`<button onclick="gift(0)">Elçi (200 altın)</button><button onclick="gift(1)">Armağan (500)</button>`));
+   h.push(`<select id=rs><option value="">Savaş sebebi...</option>${['Toprak büyümesi','Kaynaklar','Bölgeler','Nüfus','İşgal'].map(x=>`<option>${x}</option>`).join('')}</select><button onclick="war()">⚔ Savaş aç</button>`)}
+ }else if(mode=='form'){
+  h.push(`<h3>Ordu dizilişi</h3><small>Birliği seç, sonra haritada dokunduğun kareye taşı.</small>`);
+  h.push(GN.map((n,i)=>`<button class="${B.gsel==i?'on':''}" onclick="B.gsel=${i};ui()">${n} (${p.a[GK[i]]})</button>`).join(''));
+  h.push(`<small>Cephe genişliği</small>`+row([10,20,30].map(w=>`<button onclick="setW(${w})">${w}</button>`).join('')));
+  h.push(`<button onclick="go()">⚔ Savaşı başlat</button><button onclick="mode='map';ui()">Geri</button>`);
+ }else{
+  h.push(`<h3>Savaş</h3><small>Birlik seç, emir ver.</small>`+GN.map((n,i)=>`<button class="${B.gsel==i?'on':''}" onclick="B.gsel=${i};ui()">${n}</button>`).join(''));
+  h.push(row(`<button onclick="cmd('adv')">İleri</button><button onclick="cmd('hold')">Dur</button><button onclick="cmd('fire')">Ok at</button>`));
+  h.push(`<button onclick="B.cmd[0]=['adv','adv','adv']">Tümü ileri</button>`)}
+ if(msg)h.push(`<small style="color:#ffd060">${msg}</small>`);$('r').innerHTML=h.join('')}
+ui();requestAnimationFrame(tick);
+</script></body></html>
